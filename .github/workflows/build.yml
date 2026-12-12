@@ -42,8 +42,9 @@ jobs:
           java -cp "$RUNNER_TEMP/thermo-tests" HeatTest
           java -cp "$RUNNER_TEMP/thermo-tests" HeatTest --csv | python3 tests/check_reference.py
       - name: Install Android SDK components
-        run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Build preview APK
         if: ${{ !inputs.release_signed }}
         run: |
