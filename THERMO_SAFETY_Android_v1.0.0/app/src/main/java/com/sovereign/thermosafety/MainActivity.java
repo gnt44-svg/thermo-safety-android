@@ -1,3 +1,35 @@
+package com.sovereign.thermosafety;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.text.*;
+import android.text.method.DigitsKeyListener;
+import android.view.*;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private static final int PAPER=0xFFF3F6F9, INK=0xFF163247, BLUE=0xFF005486, GRAY=0xFF64748B, LINE=0xFFDCE3EA, WHITE=0xFFFFFFFF;
+    private FrameLayout root, intro;
+    private LinearLayout content, results;
+    private EditText ta,rh;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private ValueAnimator animator;
+    private int d(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private GradientDrawable bg(int color,int radius,int stroke){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(d(radius));if(stroke!=0)g.setStroke(d(1),stroke);return g;}
+    private TextView text(String value,float size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setFontFeatureSettings("tnum");if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setLineSpacing(d(2),1);return t;}
+    private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private void pad(View v,int n){v.setPadding(d(n),d(n),d(n),d(n));}
+    private void add(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=d(top);l.addView(v,p);}
+    private void card(LinearLayout l,int color,int radius,int stroke,int padding){l.setBackground(bg(color,radius,stroke));pad(l,padding);}
     private void line(LinearLayout l,int top){View v=new View(this);v.setBackgroundColor(LINE);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,d(1));p.topMargin=d(top);l.addView(v,p);}
     private void center(TextView t){t.setGravity(Gravity.CENTER);}
     @Override public void onCreate(Bundle saved){super.onCreate(saved);
@@ -34,7 +66,7 @@
         add(content,text("기온 50℃ 초과 또는 습도 99% 초과는 외삽 추정값이며 위험 단계 판정을 제공하지 않습니다.",13,GRAY,false),6);
         TextView footer=text("Developed by 심재훈\nTHERMO SAFETY · v1.0.1-Android",13,GRAY,false);center(footer);add(content,footer,16);
     }
-    private EditText field(LinearLayout parent,String label,String hint,int margin){LinearLayout group=col();LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,-2,1);gp.leftMargin=d(margin);parent.addView(group,gp);TextView title=text(label,14,INK,true);add(group,title,0);EditText e=new EditText(this);e.setId(View.generateViewId());title.setLabelFor(e.getId());e.setSingleLine(true);e.setHint(hint);e.setTextSize(18);e.setTextColor(INK);e.setHintTextColor(GRAY);e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);e.setKeyListener(DigitsKeyListener.getInstance("0123456789.,"));e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);e.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);content.requestFocus();return true;}return false;});e.setBackground(bg
+    private EditText field(LinearLayout parent,String label,String hint,int margin){LinearLayout group=col();LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,-2,1);gp.leftMargin=d(margin);parent.addView(group,gp);TextView title=text(label,14,INK,true);add(group,title,0);EditText e=new EditText(this);e.setId(View.generateViewId());title.setLabelFor(e.getId());e.setSingleLine(true);e.setHint(hint);e.setTextSize(18);e.setTextColor(INK);e.setHintTextColor(GRAY);e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);e.setKeyListener(DigitsKeyListener.getInstance("0123456789.,"));e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);e.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);content.requestFocus();return true;}return false;});e.setBackground(bg(WHITE,9,LINE));pad(e,12);e.setMinHeight(d(48));e.setOnFocusChangeListener((v,f)->e.setBackground(bg(WHITE,9,f?BLUE:LINE)));add(group,e,6);return e;}
     private void section(String name,View body){LinearLayout box=col();card(box,WHITE,12,LINE,15);TextView title=text("›  "+name,15,INK,true);title.setMinHeight(d(24));add(box,title,0);add(box,body,12);body.setVisibility(View.GONE);title.setContentDescription(name+", 접힘");title.setOnClickListener(v->{boolean open=body.getVisibility()!=View.VISIBLE;body.setVisibility(open?View.VISIBLE:View.GONE);title.setText((open?"⌄  ":"›  ")+name);title.setContentDescription(name+(open?", 펼쳐짐":", 접힘"));});add(content,box,10);}
     private String fmt(double x){return String.format(Locale.US,"%.1f",x);}
     private void compute(){
@@ -103,3 +135,5 @@
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);if(animator!=null)animator.cancel();super.onDestroy();}
     private final class Ring extends View {float progress;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);Ring(){super(MainActivity.this);}
         @Override protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-d(1);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(LINE);c.drawCircle(x,y,r,p);p.setColor(0x33005486);p.setPathEffect(new DashPathEffect(new float[]{d(3),d(7)},0));c.drawCircle(x,y,r-d(19),p);p.setPathEffect(null);p.setStrokeWidth(d(2));p.setStrokeCap(Paint.Cap.ROUND);float ar=r-d(10);SweepGradient g=new SweepGradient(x,y,new int[]{0x20005486,BLUE,0x88005486,0x20005486},null);Matrix m=new Matrix();m.setRotate(-90+180*progress,x,y);g.setLocalMatrix(m);p.setShader(g);c.drawArc(x-ar,y-ar,x+ar,y+ar,-90+180*progress,220,false,p);p.setShader(null);}
+    }
+}
