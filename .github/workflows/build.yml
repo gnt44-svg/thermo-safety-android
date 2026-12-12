@@ -1,0 +1,87 @@
+name: Build THERMO SAFETY Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      release_signed:
+        description: 'Use your own release signing key (requires 4 repository secrets)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate complete Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          roots=()
+          while IFS= read -r -d '' f; do
+            p=$(dirname "$f")
+            if [[ -f "$p/app/build.gradle" && -f "$p/tests/HeatTest.java" && -f "$p/app/src/main/java/com/sovereign/thermosafety/MainActivity.java" ]]; then roots+=("$p"); fi
+          done < <(find . -maxdepth 4 -name settings.gradle -not -path './.git/*' -print0)
+          if [[ ${#roots[@]} -ne 1 ]]; then printf 'Expected one complete project, found %s\n' "${#roots[@]}"; printf '%s\n' "${roots[@]}"; exit 1; fi
+          echo "APP_DIR=$(realpath "${roots[0]}")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Test calculation core
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          mkdir -p "$RUNNER_TEMP/thermo-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/thermo-tests" app/src/main/java/com/sovereign/thermosafety/HeatCalculator.java tests/HeatTest.java
+          java -cp "$RUNNER_TEMP/thermo-tests" HeatTest
+          java -cp "$RUNNER_TEMP/thermo-tests" HeatTest --csv | python3 tests/check_reference.py
+      - name: Install Android SDK components
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build preview APK
+        if: ${{ !inputs.release_signed }}
+        run: |
+          cd "$APP_DIR"
+          gradle --no-daemon :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/thermo-output"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/thermo-output/THERMO_SAFETY-1.0.0-preview.apk"
+      - name: Build release APK with owner signing key
+        if: ${{ inputs.release_signed }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          THERMO_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          THERMO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          THERMO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 THERMO_STORE_PASSWORD THERMO_KEY_ALIAS THERMO_KEY_PASSWORD; do
+            if [[ -z "${!v}" ]]; then echo "Missing signing secret: $v"; exit 1; fi
+          done
+          export THERMO_KEYSTORE="$RUNNER_TEMP/thermo-release.p12"
+          trap 'rm -f "$THERMO_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$THERMO_KEYSTORE"
+          cd "$APP_DIR"
+          gradle --no-daemon :app:assembleRelease
+          mkdir -p "$RUNNER_TEMP/thermo-output"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/thermo-output/THERMO_SAFETY-1.0.0.apk"
+      - name: Verify APK signature and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/thermo-output"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose *.apk
+          sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THERMO-SAFETY-Android-APK
+          path: ${{ runner.temp }}/thermo-output/
+          if-no-files-found: error
+          retention-days: 14
